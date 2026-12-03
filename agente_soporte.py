@@ -2,6 +2,8 @@ import json
 import os
 import sys
 import time
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import schedule
 import gspread
 from dotenv import load_dotenv
@@ -225,6 +227,33 @@ def ejecutar_agente():
     return True
 
 
+class _Salud(BaseHTTPRequestHandler):
+    """Responde 'OK' a cualquier visita. Render exige que un servicio web atienda HTTP."""
+
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.end_headers()
+        self.wfile.write(b"Agente de soporte activo")
+
+    def do_HEAD(self):
+        self.send_response(200)
+        self.end_headers()
+
+    def log_message(self, *args):
+        pass  # No llenar los registros con cada visita del pinger
+
+
+def iniciar_servidor_salud():
+    """Arranca un servidor HTTP minimo en segundo plano si hay variable PORT (Render la define)."""
+    puerto = os.getenv("PORT")
+    if not puerto:
+        return  # En la laptop, Docker local o GitHub Actions no se necesita
+    servidor = HTTPServer(("0.0.0.0", int(puerto)), _Salud)
+    threading.Thread(target=servidor.serve_forever, daemon=True).start()
+    print(f"[RENDER] Servidor de salud escuchando en el puerto {puerto}.")
+
+
 # ==========================================
 # PUNTO DE ENTRADA PRINCIPAL
 # ==========================================
@@ -260,6 +289,7 @@ if __name__ == "__main__":
         sys.exit(0 if exito else 1)
 
     # Modo Continuo (Práctica 1)
+    iniciar_servidor_salud()  # Solo actua si existe PORT (Render)
     print(f"\n[INICIO] Ejecutando agente por primera vez...")
     ejecutar_agente()
 
